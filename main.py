@@ -58,7 +58,7 @@ def save_db(d):
 def get_oggi():
     return datetime.now(ITALIA)
 
-# ===== CALENDARIO =====
+# ===== CALENDARIO - CON RECUPERO =====
 class CalendarioSelect(discord.ui.Select):
     def __init__(self):
         opts = [discord.SelectOption(label=f"Giorno {i}", description=f"Apri {i}/12 - 1000 Pacchetti", emoji="🎁") for i in range(1, 26)]
@@ -74,12 +74,14 @@ class CalendarioSelect(discord.ui.Select):
         if oggi.month != 12:
             return await interaction.followup.send("❌ Il calendario si apre solo a Dicembre!", ephemeral=True)
 
-        if giorno != oggi.day:
-            return await interaction.followup.send(f"❌ Oggi è il {oggi.day}/12!\nPuoi aprire SOLO la casella {oggi.day}!\nLa casella {giorno} si apre il {giorno}/12 alle 00:00!", ephemeral=True)
+        # PUOI APRIRE TUTTI QUELLI DIETRO FINO A OGGI
+        # Oggi 11/12 puoi aprire 1,2,3,4,5,6,7,8,9,10,11
+        if giorno > oggi.day:
+            return await interaction.followup.send(f"❌ Oggi è il {oggi.day}/12!\nLa casella {giorno} si apre il {giorno}/12 alle 00:00!", ephemeral=True)
 
         u = db.get(uid, {"pacchetti": 0, "aperti": [], "ultimo_giorno": "", "comprati": []})
         if giorno in u["aperti"]:
-            return await interaction.followup.send("❌ Hai già claimato oggi!", ephemeral=True)
+            return await interaction.followup.send("❌ Hai già aperto questa casella!", ephemeral=True)
 
         u["pacchetti"] += 1000
         u["aperti"].append(giorno)
@@ -87,7 +89,7 @@ class CalendarioSelect(discord.ui.Select):
         db[uid] = u
         save_db(db)
 
-        e = discord.Embed(title=f"🎁 CASELLA {giorno} CLAIMATA!", description=f"**+1000 Pacchetti di Natale!**\n\nOra hai: **{u['pacchetti']} 📦**\n\nVai nello Shop e compra!", color=0xFF0000)
+        e = discord.Embed(title=f"🎁 CASELLA {giorno} CLAIMATA!", description=f"**+1000 Pacchetti di Natale!**\n\nOra hai: **{u['pacchetti']} 📦**\n\nApri le altre! Se oggi è 11/12 puoi aprire fino a 11!", color=0xFF0000)
         e.set_image(url=IMG_MARE)
         await interaction.followup.send(embed=e, ephemeral=True)
 
@@ -143,7 +145,7 @@ class PannelloView(discord.ui.View):
     async def cal_btn(self, interaction, button):
         await interaction.response.defer(ephemeral=True)
         oggi = get_oggi()
-        e = discord.Embed(title="🎄 CALENDARIO - EMILIA RP", description=f"**Oggi è il {oggi.day}/12!**\nOgni giorno 1 casella alle 00:00!\nOgni casella = **1000 Pacchetti**", color=0xFF0000)
+        e = discord.Embed(title="🎄 CALENDARIO - EMILIA RP", description=f"**Oggi è il {oggi.day}/12!**\nPuoi aprire tutte le caselle fino a oggi!\nOgni casella = **1000 Pacchetti**", color=0xFF0000)
         e.set_image(url=IMG_MARE)
         await interaction.followup.send(embed=e, view=CalendarioView(), ephemeral=True)
 

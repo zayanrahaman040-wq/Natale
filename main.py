@@ -62,7 +62,7 @@ def get_oggi():
 class CalendarioSelect(discord.ui.Select):
     def __init__(self):
         opts = [discord.SelectOption(label=f"Giorno {i}", description=f"Apri {i}/12 - 1000 Pacchetti", emoji="🎁") for i in range(1, 26)]
-        super().__init__(placeholder="🎄 Scegli la casella...", options=opts, min_values=1, max_values=1)
+        super().__init__(placeholder="🎄 Scegli la casella...", options=opts, min_values=1, max_values=1, custom_id="cal_select")
 
     async def callback(self, interaction):
         await interaction.response.defer(ephemeral=True)
@@ -103,7 +103,7 @@ class ShopSelect(discord.ui.Select):
         for i in range(1, 26):
             costo_str, premio = PREMI_SHOP[i]
             opts.append(discord.SelectOption(label=f"Casella {i} - {costo_str}", description=f"Premio: {premio}", emoji="🎁"))
-        super().__init__(placeholder="🛒 Scegli cosa comprare...", options=opts, min_values=1, max_values=1)
+        super().__init__(placeholder="🛒 Scegli cosa comprare...", options=opts, min_values=1, max_values=1, custom_id="shop_select")
 
     async def callback(self, interaction):
         await interaction.response.defer(ephemeral=True)

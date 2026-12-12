@@ -58,10 +58,12 @@ def save_db(d):
 def get_oggi():
     return datetime.now(ITALIA)
 
-# ===== CALENDARIO =====
+# ===== CALENDARIO - FIX VALUE =====
 class CalendarioSelect(discord.ui.Select):
     def __init__(self):
-        opts = [discord.SelectOption(label=f"Giorno {i}", description=f"Apri {i}/12 - 1000 Pacchetti", emoji="🎁") for i in range(1, 26)]
+        opts = []
+        for i in range(1, 26):
+            opts.append(discord.SelectOption(label=f"Giorno {i}", description=f"Apri {i}/12 - 1000 Pacchetti", emoji="🎁", value=str(i)))
         super().__init__(placeholder="🎄 Scegli la casella...", options=opts, min_values=1, max_values=1, custom_id="cal_select")
 
     async def callback(self, interaction):
@@ -71,75 +73,64 @@ class CalendarioSelect(discord.ui.Select):
             uid = str(interaction.user.id)
             db = load_db()
             oggi = get_oggi()
-
             if oggi.month != 12:
-                return await interaction.followup.send("❌ Il calendario si apre solo a Dicembre!", ephemeral=True)
+                return await interaction.followup.send("❌ Solo a Dicembre!", ephemeral=True)
             if giorno > oggi.day:
-                return await interaction.followup.send(f"❌ Oggi è il {oggi.day}/12! La casella {giorno} si apre il {giorno}/12 alle 00:00!", ephemeral=True)
-
+                return await interaction.followup.send(f"❌ Oggi è il {oggi.day}/12! La {giorno} si apre il {giorno}/12!", ephemeral=True)
             u = db.get(uid, {"pacchetti": 0, "aperti": [], "ultimo_giorno": "", "comprati": []})
             if giorno in u["aperti"]:
-                return await interaction.followup.send(f"❌ Hai già aperto la casella {giorno}!", ephemeral=True)
-
+                return await interaction.followup.send(f"❌ Hai già aperto la {giorno}!", ephemeral=True)
             u["pacchetti"] += 1000
             u["aperti"].append(giorno)
             u["ultimo_giorno"] = oggi.strftime("%Y-%m-%d")
             db[uid] = u
             save_db(db)
-
             e = discord.Embed(title=f"🎁 CASELLA {giorno} CLAIMATA!", description=f"**Hai vinto +1000 Pacchetti di Natale!**\n\nOra hai: **{u['pacchetti']} 📦 Pacchetti**\n\n✅ Ora puoi andare nello **SHOP NATALE** e comprare!", color=0xFF0000)
             e.set_image(url=IMG_MARE)
             await interaction.followup.send(embed=e, ephemeral=True)
         except Exception as ex:
-            print(f"ERRORE CALENDARIO: {ex}")
-            try:
-                await interaction.followup.send(f"❌ Errore: {ex}", ephemeral=True)
-            except:
-                pass
+            print(f"ERRORE CAL: {ex}")
+            try: await interaction.followup.send(f"❌ Errore: {ex}", ephemeral=True)
+            except: pass
 
 class CalendarioView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
         self.add_item(CalendarioSelect())
 
-# ===== SHOP =====
+# ===== SHOP - FIX VALUE =====
 class ShopSelect(discord.ui.Select):
     def __init__(self):
         opts = []
         for i in range(1, 26):
             costo_str, premio = PREMI_SHOP[i]
-            opts.append(discord.SelectOption(label=f"Casella {i} - {costo_str}", description=f"Premio: {premio}", emoji="🎁"))
+            opts.append(discord.SelectOption(label=f"Casella {i} - {costo_str}", description=f"Premio: {premio}", emoji="🎁", value=str(i)))
         super().__init__(placeholder="🛒 Scegli cosa comprare...", options=opts, min_values=1, max_values=1, custom_id="shop_select")
 
     async def callback(self, interaction):
         try:
             await interaction.response.defer(ephemeral=True)
-            scelta = int(self.values[0].split(" ")[1])
+            scelta = int(self.values[0])
             costo_num = scelta * 1000
             costo_str, premio = PREMI_SHOP[scelta]
             uid = str(interaction.user.id)
             db = load_db()
             u = db.get(uid, {"pacchetti": 0, "aperti": [], "ultimo_giorno": "", "comprati": []})
-
             if scelta in u.get("comprati", []):
                 return await interaction.followup.send("❌ Hai già comprato questa casella!", ephemeral=True)
             if u["pacchetti"] < costo_num:
-                return await interaction.followup.send(f"❌ Ti servono {costo_num} Pacchetti!\nTu ne hai: {u['pacchetti']} 📦\n\nApri il Calendario per prendere 1000!", ephemeral=True)
-
+                return await interaction.followup.send(f"❌ Ti servono {costo_num} Pacchetti!\nTu ne hai: {u['pacchetti']} 📦", ephemeral=True)
             u["pacchetti"] -= costo_num
             u["comprati"].append(scelta)
             db[uid] = u
             save_db(db)
-
             e = discord.Embed(title=f"✅ COMPRATO! Casella {scelta}", description=f"**Hai comprato:** {premio}\n**Costo:** {costo_num} Pacchetti\n**Ti restano:** {u['pacchetti']} 📦\n\n🎉 **Il premio è tuo!**", color=0x00FF00)
             e.set_image(url=IMG_SHOP)
             await interaction.followup.send(embed=e, ephemeral=True)
         except Exception as ex:
             print(f"ERRORE SHOP: {ex}")
-            try:
-                await interaction.followup.send(f"❌ Errore: {ex}", ephemeral=True)
-            except:
-                pass
+            try: await interaction.followup.send(f"❌ Errore: {ex}", ephemeral=True)
+            except: pass
 
 class ShopView(discord.ui.View):
     def __init__(self):
@@ -150,30 +141,22 @@ class ShopView(discord.ui.View):
 class PannelloView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
-
     @discord.ui.button(label="🎄 CALENDARIO DI NATALE", style=discord.ButtonStyle.red, custom_id="cal_pers")
     async def cal_btn(self, interaction, button):
-        try:
-            await interaction.response.defer(ephemeral=True)
-            oggi = get_oggi()
-            e = discord.Embed(title="🎄 CALENDARIO - EMILIA RP", description=f"**Oggi è il {oggi.day}/12!**\nPuoi aprire tutte le caselle fino a oggi!\nOgni casella = **1000 Pacchetti**", color=0xFF0000)
-            e.set_image(url=IMG_MARE)
-            await interaction.followup.send(embed=e, view=CalendarioView(), ephemeral=True)
-        except Exception as ex:
-            print(f"ERRORE PANNELLO CAL: {ex}")
-
+        await interaction.response.defer(ephemeral=True)
+        oggi = get_oggi()
+        e = discord.Embed(title="🎄 CALENDARIO - EMILIA RP", description=f"**Oggi è il {oggi.day}/12!**\nPuoi aprire tutte le caselle fino a oggi!\nOgni casella = **1000 Pacchetti**", color=0xFF0000)
+        e.set_image(url=IMG_MARE)
+        await interaction.followup.send(embed=e, view=CalendarioView(), ephemeral=True)
     @discord.ui.button(label="🎁 SHOP NATALE", style=discord.ButtonStyle.green, custom_id="shop_pers")
     async def shop_btn(self, interaction, button):
-        try:
-            await interaction.response.defer(ephemeral=True)
-            uid = str(interaction.user.id)
-            db = load_db()
-            u = db.get(uid, {"pacchetti": 0})
-            e = discord.Embed(title="🎁 SHOP NATALE - EMILIA RP", description=f"**Hai: {u['pacchetti']} 📦 Pacchetti**\n\nOgni casella ha un premio diverso!", color=0x00FF00)
-            e.set_image(url=IMG_SHOP)
-            await interaction.followup.send(embed=e, view=ShopView(), ephemeral=True)
-        except Exception as ex:
-            print(f"ERRORE PANNELLO SHOP: {ex}")
+        await interaction.response.defer(ephemeral=True)
+        uid = str(interaction.user.id)
+        db = load_db()
+        u = db.get(uid, {"pacchetti": 0})
+        e = discord.Embed(title="🎁 SHOP NATALE - EMILIA RP", description=f"**Hai: {u['pacchetti']} 📦 Pacchetti**\n\nOgni casella ha un premio diverso!", color=0x00FF00)
+        e.set_image(url=IMG_SHOP)
+        await interaction.followup.send(embed=e, view=ShopView(), ephemeral=True)
 
 @bot.event
 async def on_ready():

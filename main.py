@@ -1,8 +1,8 @@
 import discord
 from discord.ext import commands
-from discord import app_commands
 import json, os
 from datetime import datetime
+import pytz
 
 TOKEN = os.getenv("TOKEN")
 SHOP_CHANNEL_ID = 1581142440742625461
@@ -10,7 +10,40 @@ SHOP_CHANNEL_ID = 1581142440742625461
 intents = discord.Intents.default()
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-# --- DATABASE ---
+ITALIA = pytz.timezone("Europe/Rome")
+
+IMG_TOP = "https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=800"
+IMG_MARE = "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=800"
+IMG_SHOP = "https://images.unsplash.com/photo-1544277519-3a6fa21a3e2f?w=800"
+
+PREMI_SHOP = {
+    1: ("1000 Pacchetti", "🚗 Macchina Preferita"),
+    2: ("2000 Pacchetti", "🎟️ Ticket Giveaway Natale"),
+    3: ("3000 Pacchetti", "🏠 Casa di Natale"),
+    4: ("4000 Pacchetti", "💰 500k Soldi RP"),
+    5: ("5000 Pacchetti", "🎅 Ruolo Babbo Natale"),
+    6: ("6000 Pacchetti", "🏎️ Auto Sportiva Esclusiva"),
+    7: ("7000 Pacchetti", "👑 VIP 30 Giorni"),
+    8: ("8000 Pacchetti", "🔫 Arma Esclusiva Natale"),
+    9: ("9000 Pacchetti", "🎨 Skin Natalizia"),
+    10: ("10000 Pacchetti", "🎁 Mystery Box Grande"),
+    11: ("11000 Pacchetti", "🚁 Elicottero Natale"),
+    12: ("12000 Pacchetti", "💎 Diamanti RP"),
+    13: ("13000 Pacchetti", "🏰 Villa di Natale"),
+    14: ("14000 Pacchetti", "🎮 Pass Battaglia"),
+    15: ("15000 Pacchetti", "🦸 Super Potere RP"),
+    16: ("16000 Pacchetti", "🚤 Barca di Natale"),
+    17: ("17000 Pacchetti", "📱 Telefono D'oro"),
+    18: ("18000 Pacchetti", "🎰 10 Ticket Giveaway"),
+    19: ("19000 Pacchetti", "👔 Outfit Boss"),
+    20: ("20000 Pacchetti", "🏆 Titolo Leggenda"),
+    21: ("21000 Pacchetti", "🐉 Pet Drago Natale"),
+    22: ("22000 Pacchetti", "🌟 Ruolo Stella Natale"),
+    23: ("23000 Pacchetti", "🚀 Boost x3"),
+    24: ("24000 Pacchetti", "🎅 TUTTO il Pacchetto Natale"),
+    25: ("25000 Pacchetti", "👑 BOSS FINALE - TUTTO + 1M RP"),
+}
+
 def load_db():
     try:
         with open("db.json", "r") as f:
@@ -18,148 +51,134 @@ def load_db():
     except:
         return {}
 
-def save_db(data):
+def save_db(d):
     with open("db.json", "w") as f:
-        json.dump(data, f)
+        json.dump(d, f)
 
-# IMMAGINI - CAMBIALE CON LE TUE
-IMG_TOP = "https://i.imgur.com/8Qf5Z2v.jpeg"
-IMG_MARE = "https://i.imgur.com/3tY8z8w.jpeg"
-IMG_SHOP = "https://i.imgur.com/9kL2pXv.jpeg"
+def get_oggi():
+    return datetime.now(ITALIA)
 
-# ================= CALENDARIO =================
+# ===== CALENDARIO =====
 class CalendarioSelect(discord.ui.Select):
     def __init__(self):
-        options = [discord.SelectOption(label=f"Giorno {i}", description=f"Apri la casella {i} - 1000 Pacchetti", emoji="🎁") for i in range(1, 26)]
-        super().__init__(placeholder="🎄 Scegli la casella da aprire...", options=options, min_values=1, max_values=1)
+        opts = [discord.SelectOption(label=f"Giorno {i}", description=f"Apri {i}/12 - 1000 Pacchetti", emoji="🎁") for i in range(1, 26)]
+        super().__init__(placeholder="🎄 Scegli la casella...", options=opts, min_values=1, max_values=1)
 
-    async def callback(self, interaction: discord.Interaction):
+    async def callback(self, interaction):
+        await interaction.response.defer(ephemeral=True)
         giorno = int(self.values[0])
-        user_id = str(interaction.user.id)
+        uid = str(interaction.user.id)
         db = load_db()
-        oggi = datetime.now()
+        oggi = get_oggi()
 
         if oggi.month != 12:
-            return await interaction.response.send_message("❌ Il calendario si apre solo a Dicembre!", ephemeral=True)
-        if giorno > oggi.day:
-            return await interaction.response.send_message(f"❌ Non puoi aprire il {giorno}! Oggi è il {oggi.day} Dicembre! Aspetta!", ephemeral=True)
+            return await interaction.followup.send("❌ Il calendario si apre solo a Dicembre!", ephemeral=True)
 
-        user_data = db.get(user_id, {"pacchetti": 0, "aperti": [], "ultimo_giorno": ""})
-        oggi_str = oggi.strftime("%Y-%m-%d")
+        if giorno != oggi.day:
+            return await interaction.followup.send(f"❌ Oggi è il {oggi.day}/12!\nPuoi aprire SOLO la casella {oggi.day}!\nLa casella {giorno} si apre il {giorno}/12 alle 00:00!", ephemeral=True)
 
-        if user_data.get("ultimo_giorno") == oggi_str:
-            return await interaction.response.send_message("❌ Hai già aperto la tua casella di oggi! Torna domani! 🎄", ephemeral=True)
-        if giorno in user_data.get("aperti", []):
-            return await interaction.response.send_message("❌ Hai già aperto questa casella!", ephemeral=True)
+        u = db.get(uid, {"pacchetti": 0, "aperti": [], "ultimo_giorno": "", "comprati": []})
+        if giorno in u["aperti"]:
+            return await interaction.followup.send("❌ Hai già claimato oggi!", ephemeral=True)
 
-        user_data["pacchetti"] = user_data.get("pacchetti", 0) + 1000
-        user_data["aperti"].append(giorno)
-        user_data["ultimo_giorno"] = oggi_str
-        db[user_id] = user_data
+        u["pacchetti"] += 1000
+        u["aperti"].append(giorno)
+        u["ultimo_giorno"] = oggi.strftime("%Y-%m-%d")
+        db[uid] = u
         save_db(db)
 
-        embed = discord.Embed(
-            title=f"🎁 CASELLA {giorno} APERTA!",
-            description=f"**Hai vinto 1000 Pacchetti di Natale!**\n\nOra hai: **{user_data['pacchetti']} 📦 Pacchetti**",
-            color=0xFF0000
-        )
-        embed.set_image(url=IMG_MARE)
-        embed.set_footer(text="EMILIA RP • NATALIZZIO")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        e = discord.Embed(title=f"🎁 CASELLA {giorno} CLAIMATA!", description=f"**+1000 Pacchetti di Natale!**\n\nOra hai: **{u['pacchetti']} 📦**\n\nVai nello Shop e compra!", color=0xFF0000)
+        e.set_image(url=IMG_MARE)
+        await interaction.followup.send(embed=e, ephemeral=True)
 
 class CalendarioView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
         self.add_item(CalendarioSelect())
 
-# ================= SHOP 25 CASELLE =================
+# ===== SHOP =====
 class ShopSelect(discord.ui.Select):
     def __init__(self):
-        options = []
+        opts = []
         for i in range(1, 26):
-            pacchetti = i * 1000
-            options.append(
-                discord.SelectOption(
-                    label=f"Casella {i} - {pacchetti} Pacchetti",
-                    description=f"Compra Casella {i} - {pacchetti} Pacchetti di Natale",
-                    emoji="🎁"
-                )
-            )
-        super().__init__(placeholder="🛒 Scegli la Casella da comprare... 1-25", options=options, min_values=1, max_values=1)
+            costo_str, premio = PREMI_SHOP[i]
+            opts.append(discord.SelectOption(label=f"Casella {i} - {costo_str}", description=f"Premio: {premio}", emoji="🎁"))
+        super().__init__(placeholder="🛒 Scegli cosa comprare...", options=opts, min_values=1, max_values=1)
 
-    async def callback(self, interaction: discord.Interaction):
-        scelta = self.values[0]
-        await interaction.response.send_message(
-            f"Hai scelto: **{scelta}** 🎄\n\n"
-            f"Apri un ticket per riscattarla! 🎫\n"
-            f"Lo staff ti darà i tuoi pacchetti!",
-            ephemeral=True
-        )
+    async def callback(self, interaction):
+        await interaction.response.defer(ephemeral=True)
+        scelta = int(self.values[0].split(" ")[1])
+        costo_num = scelta * 1000
+        costo_str, premio = PREMI_SHOP[scelta]
+        uid = str(interaction.user.id)
+        db = load_db()
+        u = db.get(uid, {"pacchetti": 0, "aperti": [], "ultimo_giorno": "", "comprati": []})
+
+        if scelta in u.get("comprati", []):
+            return await interaction.followup.send("❌ Hai già comprato questa casella!", ephemeral=True)
+
+        if u["pacchetti"] < costo_num:
+            return await interaction.followup.send(f"❌ Ti servono {costo_num} Pacchetti!\nTu ne hai: {u['pacchetti']} 📦\n\nApri il Calendario ogni giorno per prendere 1000!", ephemeral=True)
+
+        u["pacchetti"] -= costo_num
+        u["comprati"].append(scelta)
+        db[uid] = u
+        save_db(db)
+
+        e = discord.Embed(title=f"✅ COMPRATO! Casella {scelta}", description=f"**Hai comprato:** {premio}\n**Costo:** {costo_num} Pacchetti\n**Ti restano:** {u['pacchetti']} 📦\n\n🎉 **Il premio è tuo!**", color=0x00FF00)
+        e.set_image(url=IMG_SHOP)
+        await interaction.followup.send(embed=e, ephemeral=True)
 
 class ShopView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
         self.add_item(ShopSelect())
 
-# ================= PANNELLO =================
+# ===== PANNELLO =====
 class PannelloView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
 
-    @discord.ui.button(label="🎄 CALENDARIO DI NATALE", style=discord.ButtonStyle.red, custom_id="cal")
-    async def cal_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        embed = discord.Embed(
-            title="🎄 CALENDARIO DI NATALE - EMILIA RP",
-            description="**Scegli 1 casella al giorno!**\nOgni casella = **1000 Pacchetti di Natale 📦**\n\nPuoi aprire solo la casella di oggi, non quelle future!",
-            color=0xFF0000
-        )
-        embed.set_image(url=IMG_MARE)
-        await interaction.response.send_message(embed=embed, view=CalendarioView(), ephemeral=True)
+    @discord.ui.button(label="🎄 CALENDARIO DI NATALE", style=discord.ButtonStyle.red, custom_id="cal_pers")
+    async def cal_btn(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        oggi = get_oggi()
+        e = discord.Embed(title="🎄 CALENDARIO - EMILIA RP", description=f"**Oggi è il {oggi.day}/12!**\nOgni giorno 1 casella alle 00:00!\nOgni casella = **1000 Pacchetti**", color=0xFF0000)
+        e.set_image(url=IMG_MARE)
+        await interaction.followup.send(embed=e, view=CalendarioView(), ephemeral=True)
 
-    @discord.ui.button(label="🎁 SHOP NATALE", style=discord.ButtonStyle.green, custom_id="shop")
-    async def shop_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        embed = discord.Embed(
-            title="🎁 SHOP NATALE - EMILIA RP",
-            description="**Usa i tuoi Pacchetti!**\n\n📦 Casella 1 = 1000 Pacchetti\n📦 Casella 2 = 2000 Pacchetti\n📦 Casella 3 = 3000 Pacchetti\n...\n📦 Casella 25 = 25000 Pacchetti",
-            color=0x00FF00
-        )
-        embed.set_image(url=IMG_SHOP)
-        await interaction.response.send_message(embed=embed, view=ShopView(), ephemeral=True)
+    @discord.ui.button(label="🎁 SHOP NATALE", style=discord.ButtonStyle.green, custom_id="shop_pers")
+    async def shop_btn(self, interaction, button):
+        await interaction.response.defer(ephemeral=True)
+        uid = str(interaction.user.id)
+        db = load_db()
+        u = db.get(uid, {"pacchetti": 0})
+        e = discord.Embed(title="🎁 SHOP NATALE - EMILIA RP", description=f"**Hai: {u['pacchetti']} 📦 Pacchetti**\n\nOgni casella ha un premio diverso!", color=0x00FF00)
+        e.set_image(url=IMG_SHOP)
+        await interaction.followup.send(embed=e, view=ShopView(), ephemeral=True)
 
 @bot.event
 async def on_ready():
+    bot.add_view(PannelloView())
+    bot.add_view(CalendarioView())
+    bot.add_view(ShopView())
     print(f"Online {bot.user}")
-    try:
-        synced = await bot.tree.sync()
-        print(f"Sincronizzati {len(synced)} comandi")
-    except Exception as e:
-        print(e)
+    await bot.tree.sync()
 
 @bot.tree.command(name="pannello_natale", description="Manda il pannello di Natale")
 async def pannello(interaction: discord.Interaction):
-    embed = discord.Embed(
-        title="🎄 NATALIZZIO - EMILIA RP 🎄",
-        description="**Benvenuto nel Natale di Emilia RP!**\n\n🎁 **Calendario:** 1 casella al giorno = 1000 Pacchetti\n🛒 **Shop:** 25 Caselle da comprare!\n\n**🐟 Il pesce ti guarda... Apri la tua casella!**",
-        color=0xFF0000
-    )
-    embed.set_image(url=IMG_TOP)
-    embed.set_thumbnail(url=IMG_MARE)
-    embed.set_footer(text="EMILIA RP • NATALE 2026 • NATALIZZIO")
-
-    await interaction.response.send_message(embed=embed, view=PannelloView())
-
-    # Manda SHOP nel canale che hai detto
+    e = discord.Embed(title="🎄 NATALIZZIO - EMILIA RP 🎄", description="**Benvenuto!**\n\n🎁 Calendario: 1 al giorno = 1000 Pacchetti\n🛒 Shop: Compra automatico con i pacchetti!", color=0xFF0000)
+    e.set_image(url=IMG_TOP)
+    e.set_thumbnail(url=IMG_MARE)
+    e.set_footer(text="EMILIA RP • NATALIZZIO")
+    await interaction.response.send_message(embed=e, view=PannelloView())
     try:
-        shop_channel = bot.get_channel(SHOP_CHANNEL_ID)
-        if shop_channel:
-            shop_embed = discord.Embed(
-                title="🎁 SHOP NATALE - EMILIA RP",
-                description="**Compra con i Pacchetti di Natale!**\n\nScegli dal menu qui sotto! 25 Caselle!",
-                color=0x00FF00
-            )
-            shop_embed.set_image(url=IMG_SHOP)
-            await shop_channel.send(embed=shop_embed, view=ShopView())
-    except Exception as e:
-        print(e)
+        ch = bot.get_channel(SHOP_CHANNEL_ID)
+        if ch:
+            se = discord.Embed(title="🎁 SHOP NATALE - EMILIA RP", description="Compra! 25 Caselle, 25 Premi Diversi!", color=0x00FF00)
+            se.set_image(url=IMG_SHOP)
+            await ch.send(embed=se, view=ShopView())
+    except Exception as ex:
+        print(ex)
 
 bot.run(TOKEN)
